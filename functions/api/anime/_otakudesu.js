@@ -2,7 +2,7 @@ import { parse } from 'node-html-parser';
 import { errorResponse, getParams, jsonResponse, optionsResponse } from '../_utils.js';
 
 export const OTAKUDESU_CONFIG = {
-  baseUrl: 'https://otakudesu.blog',
+  baseUrl: 'https://otakudesu.show',
   includeSourceUrl: true,
   userAgent:
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36 Edg/136.0.0.0'
@@ -138,6 +138,15 @@ const mainParser = {
 const { Text, Attr, Id, Num, Src, AnimeSrc } = mainParser;
 const { baseUrl } = OTAKUDESU_CONFIG;
 
+function getActiveOrigin(referer) {
+  try {
+    if (referer && referer.startsWith('http')) {
+      return new URL(referer).origin;
+    }
+  } catch {}
+  return baseUrl;
+}
+
 const extraParser = {
   parseOngoingCard(el) {
     return {
@@ -212,7 +221,9 @@ export const otakudesuScraper = {
   },
 
   async scrapeNonce(body, referer) {
-    const res = await fetchWithTimeout(new URL('/wp-admin/admin-ajax.php', baseUrl).toString(), {
+    const activeOrigin = getActiveOrigin(referer);
+    const fullReferer = referer?.startsWith('http') ? referer : new URL(referer || '/', activeOrigin).toString();
+    const res = await fetchWithTimeout(new URL('/wp-admin/admin-ajax.php', activeOrigin).toString(), {
       method: 'POST',
       body,
       headers: {
@@ -220,8 +231,8 @@ export const otakudesuScraper = {
         'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
         'X-Requested-With': 'XMLHttpRequest',
         Accept: 'application/json, text/javascript, */*; q=0.01',
-        Referer: referer,
-        Origin: baseUrl
+        Referer: fullReferer,
+        Origin: activeOrigin
       }
     });
     const text = await res.text();
@@ -236,7 +247,9 @@ export const otakudesuScraper = {
   },
 
   async scrapeServer(body, referer) {
-    const res = await fetchWithTimeout(new URL('/wp-admin/admin-ajax.php', baseUrl).toString(), {
+    const activeOrigin = getActiveOrigin(referer);
+    const fullReferer = referer?.startsWith('http') ? referer : new URL(referer || '/', activeOrigin).toString();
+    const res = await fetchWithTimeout(new URL('/wp-admin/admin-ajax.php', activeOrigin).toString(), {
       method: 'POST',
       body,
       headers: {
@@ -244,8 +257,8 @@ export const otakudesuScraper = {
         'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
         'X-Requested-With': 'XMLHttpRequest',
         Accept: 'application/json, text/javascript, */*; q=0.01',
-        Origin: baseUrl,
-        Referer: referer
+        Origin: activeOrigin,
+        Referer: fullReferer
       }
     });
     const text = await res.text();
@@ -583,6 +596,7 @@ export const otakudesuParser = {
       })
     };
 
+    const activeReferer = url?.startsWith('http') ? url : new URL(url || '/', baseUrl).toString();
     const htmlSource = document.toString();
     const credentials = [
       ...new Set([...htmlSource.matchAll(/action\s*:\s*["']([^"']+)["']/g)].map((m) => m[1]))
@@ -592,7 +606,7 @@ export const otakudesuParser = {
     if (credentials[1]) {
       try {
         const nonceBody = new URLSearchParams({ action: credentials[1] });
-        const nonce = await otakudesuScraper.scrapeNonce(nonceBody.toString(), url);
+        const nonce = await otakudesuScraper.scrapeNonce(nonceBody.toString(), activeReferer);
         nonceData = nonce?.data || '';
       } catch {
         nonceData = '';
@@ -614,7 +628,7 @@ export const otakudesuParser = {
                 ...JSON.parse(base64ToUtf8(rawServerId)),
                 nonce: nonceData,
                 action: credentials[0] || '',
-                referer: url
+                referer: activeReferer
               };
               const encodedServerId = utf8ToBase64Url(JSON.stringify(decodedServerId));
               return {
