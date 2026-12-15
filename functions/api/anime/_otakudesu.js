@@ -15,7 +15,11 @@ function createHttpError(status = 500, message = 'Terjadi kesalahan saat mengamb
 }
 
 function base64ToUtf8(b64) {
-  const normalized = String(b64 || '').replace(/-/g, '+').replace(/_/g, '/');
+  const normalized = String(b64 || '')
+    .trim()
+    .replace(/ /g, '+')
+    .replace(/-/g, '+')
+    .replace(/_/g, '/');
   const padded = normalized.padEnd(normalized.length + ((4 - (normalized.length % 4)) % 4), '=');
   const binary = atob(padded);
   const bytes = new Uint8Array(binary.length);
@@ -35,7 +39,7 @@ function utf8ToBase64Url(text) {
 }
 
 function generateSrcFromIframeTag(html = '') {
-  const iframeMatch = html.match(/<iframe[^>]+src="([^"]+)"/i);
+  const iframeMatch = html.match(/<iframe[^>]+src=["']([^"']+)["']/i);
   return iframeMatch?.[1] || 'No iframe found';
 }
 
@@ -214,12 +218,21 @@ export const otakudesuScraper = {
       headers: {
         'User-Agent': OTAKUDESU_CONFIG.userAgent,
         'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+        'X-Requested-With': 'XMLHttpRequest',
+        Accept: 'application/json, text/javascript, */*; q=0.01',
         Referer: referer,
         Origin: baseUrl
       }
     });
-    if (!res.ok) throw createHttpError(res.status, 'Gagal mengambil nonce player');
-    return res.json();
+    const text = await res.text();
+    if (!res.ok) {
+      throw createHttpError(res.status, `Gagal mengambil nonce player (HTTP ${res.status})`);
+    }
+    try {
+      return JSON.parse(text);
+    } catch {
+      throw createHttpError(502, `Respons nonce tidak valid: ${text.slice(0, 100)}`);
+    }
   },
 
   async scrapeServer(body, referer) {
@@ -229,12 +242,21 @@ export const otakudesuScraper = {
       headers: {
         'User-Agent': OTAKUDESU_CONFIG.userAgent,
         'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+        'X-Requested-With': 'XMLHttpRequest',
+        Accept: 'application/json, text/javascript, */*; q=0.01',
         Origin: baseUrl,
         Referer: referer
       }
     });
-    if (!res.ok) throw createHttpError(res.status, 'Gagal mengambil URL server video');
-    return res.json();
+    const text = await res.text();
+    if (!res.ok) {
+      throw createHttpError(res.status, `Gagal mengambil URL server video (HTTP ${res.status})`);
+    }
+    try {
+      return JSON.parse(text);
+    } catch {
+      throw createHttpError(502, `Respons server video tidak valid: ${text.slice(0, 100)}`);
+    }
   }
 };
 
@@ -561,9 +583,9 @@ export const otakudesuParser = {
       })
     };
 
-    const scriptSource = document.innerText || document.toString();
+    const htmlSource = document.toString();
     const credentials = [
-      ...new Set([...scriptSource.matchAll(/action:"([^"]+)"/g)].map((m) => m[1]))
+      ...new Set([...htmlSource.matchAll(/action\s*:\s*["']([^"']+)["']/g)].map((m) => m[1]))
     ];
 
     let nonceData = '';
@@ -665,6 +687,16 @@ export const otakudesuParser = {
 
     const referer = serverIdObj.referer || baseUrl;
     delete serverIdObj.referer;
+
+    if (!serverIdObj.nonce || !serverIdObj.action) {
+      const nonceAction = 'aa1208d27f29ca340c92c66d1926f13f';
+      const nonce = await otakudesuScraper.scrapeNonce(
+        new URLSearchParams({ action: nonceAction }).toString(),
+        referer
+      );
+      serverIdObj.nonce = nonce?.data || '';
+      serverIdObj.action = serverIdObj.action || '2a3505c93b0035d3f455df82bf976b84';
+    }
 
     const serverBody = new URLSearchParams(serverIdObj);
     const server = await otakudesuScraper.scrapeServer(serverBody.toString(), referer);
