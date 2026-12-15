@@ -8,6 +8,9 @@ export const OTAKUDESU_CONFIG = {
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36 Edg/136.0.0.0'
 };
 
+const DEFAULT_VIDEO_ACTION = '2a3505c93b0035d3f455df82bf976b84';
+const DEFAULT_NONCE_ACTION = 'aa1208d27f29ca340c92c66d1926f13f';
+
 function createHttpError(status = 500, message = 'Terjadi kesalahan saat mengambil data Otakudesu') {
   const err = new Error(message);
   err.status = status;
@@ -43,6 +46,22 @@ function generateSrcFromIframeTag(html = '') {
   return iframeMatch?.[1] || 'No iframe found';
 }
 
+function extractAjaxActions(document) {
+  const scriptSource = document
+    .querySelectorAll('script')
+    .map((el) => el.rawText || el.text || '')
+    .join('\n');
+
+  const hexMatches = [
+    ...new Set([...scriptSource.matchAll(/["']([a-f0-9]{32})["']/gi)].map((m) => m[1]))
+  ];
+
+  return {
+    videoAction: hexMatches[0] || DEFAULT_VIDEO_ACTION,
+    nonceAction: hexMatches[1] || DEFAULT_NONCE_ACTION
+  };
+}
+
 async function fetchWithTimeout(url, options = {}, timeoutMs = 15000) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -54,7 +73,7 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = 15000) {
 }
 
 async function getHTML(baseUrl, pathname, ref, stripHeavyTags = false) {
-  const url = new URL(pathname, baseUrl);
+  const url = pathname.startsWith('http') ? new URL(pathname) : new URL(pathname, baseUrl);
   const headers = {
     'User-Agent': OTAKUDESU_CONFIG.userAgent,
     Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8'
@@ -84,7 +103,10 @@ async function getHTML(baseUrl, pathname, ref, stripHeavyTags = false) {
       .replace(/<style[\s\S]*?<\/style>/gi, '');
   }
 
-  return html;
+  return {
+    html,
+    finalUrl: response.url || url.toString()
+  };
 }
 
 const mainParser = {
@@ -216,14 +238,20 @@ const extraParser = {
 
 export const otakudesuScraper = {
   async scrapeDOM(pathname, ref, stripHeavyTags = false) {
-    const html = await getHTML(baseUrl, pathname, ref, stripHeavyTags);
-    return parse(html, { parseNoneClosedTags: true });
+    const { html, finalUrl } = await getHTML(baseUrl, pathname, ref, stripHeavyTags);
+    const doc = parse(html, { parseNoneClosedTags: true });
+    doc._finalUrl = finalUrl;
+    return doc;
   },
 
   async scrapeNonce(body, referer) {
     const activeOrigin = getActiveOrigin(referer);
-    const fullReferer = referer?.startsWith('http') ? referer : new URL(referer || '/', activeOrigin).toString();
-    const res = await fetchWithTimeout(new URL('/wp-admin/admin-ajax.php', activeOrigin).toString(), {
+    const fullReferer = referer?.startsWith('http')
+      ? referer
+      : new URL(referer || '/', activeOrigin).toString();
+    const ajaxUrl = new URL('/wp-admin/admin-ajax.php', activeOrigin).toString();
+
+    const res = await fetchWithTimeout(ajaxUrl, {
       method: 'POST',
       body,
       headers: {
@@ -237,19 +265,26 @@ export const otakudesuScraper = {
     });
     const text = await res.text();
     if (!res.ok) {
-      throw createHttpError(res.status, `Gagal mengambil nonce player (HTTP ${res.status})`);
+      throw createHttpError(
+        res.status,
+        `Gagal mengambil nonce player (HTTP ${res.status}) | url: ${res.url} | body: ${text.slice(0, 120)}`
+      );
     }
     try {
       return JSON.parse(text);
     } catch {
-      throw createHttpError(502, `Respons nonce tidak valid: ${text.slice(0, 100)}`);
+      throw createHttpError(502, `Respons nonce tidak valid: ${text.slice(0, 120)}`);
     }
   },
 
   async scrapeServer(body, referer) {
     const activeOrigin = getActiveOrigin(referer);
-    const fullReferer = referer?.startsWith('http') ? referer : new URL(referer || '/', activeOrigin).toString();
-    const res = await fetchWithTimeout(new URL('/wp-admin/admin-ajax.php', activeOrigin).toString(), {
+    const fullReferer = referer?.startsWith('http')
+      ? referer
+      : new URL(referer || '/', activeOrigin).toString();
+    const ajaxUrl = new URL('/wp-admin/admin-ajax.php', activeOrigin).toString();
+
+    const res = await fetchWithTimeout(ajaxUrl, {
       method: 'POST',
       body,
       headers: {
@@ -263,12 +298,15 @@ export const otakudesuScraper = {
     });
     const text = await res.text();
     if (!res.ok) {
-      throw createHttpError(res.status, `Gagal mengambil URL server video (HTTP ${res.status})`);
+      throw createHttpError(
+        res.status,
+        `Gagal mengambil URL server video (HTTP ${res.status}) | url: ${res.url} | body: ${text.slice(0, 120)}`
+      );
     }
     try {
       return JSON.parse(text);
     } catch {
-      throw createHttpError(502, `Respons server video tidak valid: ${text.slice(0, 100)}`);
+      throw createHttpError(502, `Respons server video tidak valid: ${text.slice(0, 120)}`);
     }
   }
 };
@@ -596,21 +634,17 @@ export const otakudesuParser = {
       })
     };
 
-    const activeReferer = url?.startsWith('http') ? url : new URL(url || '/', baseUrl).toString();
-    const htmlSource = document.toString();
-    const credentials = [
-      ...new Set([...htmlSource.matchAll(/action\s*:\s*["']([^"']+)["']/g)].map((m) => m[1]))
-    ];
+    const rawUrl = document._finalUrl || url || '/';
+    const activeReferer = rawUrl.startsWith('http') ? rawUrl : new URL(rawUrl, baseUrl).toString();
+    const { videoAction, nonceAction } = extractAjaxActions(document);
 
     let nonceData = '';
-    if (credentials[1]) {
-      try {
-        const nonceBody = new URLSearchParams({ action: credentials[1] });
-        const nonce = await otakudesuScraper.scrapeNonce(nonceBody.toString(), activeReferer);
-        nonceData = nonce?.data || '';
-      } catch {
-        nonceData = '';
-      }
+    try {
+      const nonceBody = new URLSearchParams({ action: nonceAction });
+      const nonce = await otakudesuScraper.scrapeNonce(nonceBody.toString(), activeReferer);
+      nonceData = nonce?.data || '';
+    } catch {
+      nonceData = '';
     }
 
     const serverElems = document.querySelectorAll('.mirrorstream > ul');
@@ -627,7 +661,8 @@ export const otakudesuParser = {
               const decodedServerId = {
                 ...JSON.parse(base64ToUtf8(rawServerId)),
                 nonce: nonceData,
-                action: credentials[0] || '',
+                action: videoAction,
+                nonceAction,
                 referer: activeReferer
               };
               const encodedServerId = utf8ToBase64Url(JSON.stringify(decodedServerId));
@@ -699,17 +734,27 @@ export const otakudesuParser = {
       throw createHttpError(400, 'Payload serverId tidak valid');
     }
 
-    const referer = serverIdObj.referer || baseUrl;
+    let referer = serverIdObj.referer || baseUrl;
+    let nonceAction = serverIdObj.nonceAction || DEFAULT_NONCE_ACTION;
     delete serverIdObj.referer;
+    delete serverIdObj.nonceAction;
 
     if (!serverIdObj.nonce || !serverIdObj.action) {
-      const nonceAction = 'aa1208d27f29ca340c92c66d1926f13f';
+      try {
+        const epDoc = await otakudesuScraper.scrapeDOM(referer, baseUrl, false);
+        if (epDoc._finalUrl) referer = epDoc._finalUrl;
+        const extracted = extractAjaxActions(epDoc);
+        serverIdObj.action = serverIdObj.action || extracted.videoAction;
+        nonceAction = extracted.nonceAction;
+      } catch {
+        serverIdObj.action = serverIdObj.action || DEFAULT_VIDEO_ACTION;
+      }
+
       const nonce = await otakudesuScraper.scrapeNonce(
         new URLSearchParams({ action: nonceAction }).toString(),
         referer
       );
       serverIdObj.nonce = nonce?.data || '';
-      serverIdObj.action = serverIdObj.action || '2a3505c93b0035d3f455df82bf976b84';
     }
 
     const serverBody = new URLSearchParams(serverIdObj);
