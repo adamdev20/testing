@@ -239,7 +239,23 @@ const extraParser = {
 export const otakudesuScraper = {
   async scrapeDOM(pathname, ref, stripHeavyTags = false) {
     const { html, finalUrl } = await getHTML(baseUrl, pathname, ref, stripHeavyTags);
-    const doc = parse(html, { parseNoneClosedTags: true });
+    let targetHtml = html
+      .replace(/<!--[\s\S]*?-->/g, '')
+      .replace(/<svg[\s\S]*?<\/svg>/gi, '');
+
+    if (pathname.includes('anime-list')) {
+      const startIdx = targetHtml.indexOf('class="bariskelom"');
+      const endIdx = targetHtml.indexOf('id="sidebar"');
+      if (startIdx !== -1) {
+        const safeStart = targetHtml.lastIndexOf('<div', startIdx);
+        targetHtml =
+          endIdx > safeStart
+            ? targetHtml.slice(safeStart, endIdx)
+            : targetHtml.slice(safeStart);
+      }
+    }
+
+    const doc = parse(targetHtml);
     doc._finalUrl = finalUrl;
     return doc;
   },
