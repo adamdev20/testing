@@ -239,23 +239,10 @@ const extraParser = {
 export const otakudesuScraper = {
   async scrapeDOM(pathname, ref, stripHeavyTags = false) {
     const { html, finalUrl } = await getHTML(baseUrl, pathname, ref, stripHeavyTags);
-    let targetHtml = html
-      .replace(/<!--[\s\S]*?-->/g, '')
-      .replace(/<svg[\s\S]*?<\/svg>/gi, '');
-
     if (pathname.includes('anime-list')) {
-      const startIdx = targetHtml.indexOf('class="bariskelom"');
-      const endIdx = targetHtml.indexOf('id="sidebar"');
-      if (startIdx !== -1) {
-        const safeStart = targetHtml.lastIndexOf('<div', startIdx);
-        targetHtml =
-          endIdx > safeStart
-            ? targetHtml.slice(safeStart, endIdx)
-            : targetHtml.slice(safeStart);
-      }
+      return { _rawHtml: html, _finalUrl: finalUrl };
     }
-
-    const doc = parse(targetHtml);
+    const doc = parse(html, { parseNoneClosedTags: true });
     doc._finalUrl = finalUrl;
     return doc;
   },
@@ -370,6 +357,62 @@ export const otakudesuParser = {
   },
 
   parseAllAnimes(document) {
+    if (document?._rawHtml) {
+      const decodeEntities = (str = '') =>
+        str
+          .replace(/&#(\d+);/g, (_, dec) => String.fromCharCode(Number(dec)))
+          .replace(/&amp;/g, '&')
+          .replace(/&quot;/g, '"')
+          .replace(/&#039;|&apos;/g, "'")
+          .replace(/&lt;/g, '<')
+          .replace(/&gt;/g, '>');
+
+      const chunks = document._rawHtml.split(/<div[^>]*class=["'][^"']*bariskelom[^"']*["'][^>]*>/i).slice(1);
+      const list = chunks
+        .map((chunk) => {
+          const sidebarIdx = chunk.search(/id=["']sidebar["']|class=["']sidebar["']/i);
+          const cleanChunk = sidebarIdx !== -1 ? chunk.slice(0, sidebarIdx) : chunk;
+
+          const headerMatch = cleanChunk.match(/<div[^>]*class=["'][^"']*barispenz[^"']*["'][^>]*>([\s\S]*?)<\/div>/i);
+          const startWith = headerMatch
+            ? decodeEntities(headerMatch[1].replace(/<[^>]+>/g, '').trim())
+            : '';
+
+          const itemBlocks = [...cleanChunk.matchAll(/<div[^>]*class=["'][^"']*jdlbar[^"']*["'][^>]*>([\s\S]*?)<\/div>/gi)];
+          const animeList = itemBlocks
+            .map((block) => {
+              const anchorMatch = block[1].match(/<a[^>]+href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/i);
+              if (!anchorMatch) return null;
+
+              const href = anchorMatch[1].trim();
+              const title = decodeEntities(anchorMatch[2].replace(/<[^>]+>/g, '').trim());
+              const parts = href.split('/').filter(Boolean);
+              const animeId = parts[parts.length - 1] || '';
+
+              let otakudesuUrl;
+              if (OTAKUDESU_CONFIG.includeSourceUrl) {
+                try {
+                  otakudesuUrl = new URL(href, baseUrl).toString();
+                } catch {
+                  otakudesuUrl = href;
+                }
+              }
+
+              return { title, animeId, otakudesuUrl };
+            })
+            .filter(Boolean);
+
+          return { startWith, animeList };
+        })
+        .filter((group) => group.startWith || group.animeList.length > 0);
+
+      if (list.length === 0) {
+        throw createHttpError(404, 'Daftar anime tidak ditemukan');
+      }
+
+      return list;
+    }
+
     const parentElems = document.querySelectorAll('.bariskelom');
     const list = parentElems.map((letterEl) => {
       const startWith = Text(letterEl.querySelector('.barispenz'));
