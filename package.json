@@ -8,7 +8,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --test tests/downloader.test.mjs tests/anime.test.mjs"
+    "test": "node --test tests/downloader.test.mjs tests/anime.test.mjs tests/stream.test.mjs"
   },
   "dependencies": {
     "node-html-parser": "^7.0.1",

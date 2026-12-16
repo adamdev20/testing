@@ -205,6 +205,29 @@ Pastikan binding static assets `ASSETS` tetap tersedia di konfigurasi Worker sep
 
 ---
 
+### Stream (Anime & Donghua) — `/api/stream/*`
+
+Kategori **Stream** menggabungkan dua sumber streaming dengan skema respons JSON yang seragam:
+
+- **Anime (Otakudesu)** — `/api/stream/anime/*` (juga tetap dapat diakses via alias lama `/api/anime/*`)
+  - `GET /api/stream/anime/home`, `/ongoing`, `/completed`, `/schedule`, `/list`, `/genres`, `/genre`, `/search`, `/detail`, `/episode`, `/server`, `/batch`
+- **Donghua (Donghive)** — `/api/stream/donghua/*`
+  - `GET /api/stream/donghua/home` — Daftar donghua ongoing & completed terbaru
+  - `GET /api/stream/donghua/ongoing?page=1` — Daftar donghua sedang tayang + pagination
+  - `GET /api/stream/donghua/completed?page=1` — Daftar donghua tamat + skor + pagination
+  - `GET /api/stream/donghua/schedule` — Jadwal rilis mingguan donghua
+  - `GET /api/stream/donghua/search?q=...` — Pencarian judul donghua
+  - `GET /api/stream/donghua/detail?id=...` — Detail serial donghua, sinopsis, genre, & daftar episode
+  - `GET /api/stream/donghua/episode?id=...` — Default embed iframe, daftar mirror `serverId`, & link download
+  - `GET | POST /api/stream/donghua/server?id=...` — Resolve token `serverId` menjadi URL iframe pemutar video
+
+### 2026-12-16 — Unified Stream Tab (Anime & Donghua / Donghive)
+
+- Mengubah kategori **Anime** pada portal UI menjadi **Stream** dengan sub-filter **Semua Stream**, **Anime (Otakudesu)**, dan **Donghua (Donghive)**.
+- Menambahkan mesin scraper & parser Donghive (`functions/api/stream/donghua/_donghive.js`) beserta 8 endpoint `/api/stream/donghua/*` dengan skema JSON konsisten.
+- Menambahkan grup route `/api/stream/anime/*` dan mempertahankan alias `/api/anime/*` agar integrasi lama tetap berjalan normal.
+- Menambahkan unit test `tests/stream.test.mjs` untuk memverifikasi routing dan parser Anime & Donghua.
+
 ## Changelog
 
 ### 2026-12-15 — Downloader anti-gagal (multi-provider)
@@ -309,7 +332,30 @@ Pastikan binding static assets `ASSETS` tetap tersedia di konfigurasi Worker sep
 - `text` (wajib), `size` opsional (100–1000, default 300).
 - Mengembalikan URL PNG dari layanan QR eksternal QRServer; gambar tidak di-host sendiri oleh SnyderAPI.
 
-### Changelog — 2026-12-15 Developer & Media Utilities
+#### Stream (Anime & Donghua) — `/api/stream/*`
+
+Kategori **Stream** menggabungkan dua sumber streaming dengan skema respons JSON yang seragam:
+
+- **Anime (Otakudesu)** — `/api/stream/anime/*` (juga tetap dapat diakses via alias lama `/api/anime/*`)
+  - `GET /api/stream/anime/home`, `/ongoing`, `/completed`, `/schedule`, `/list`, `/genres`, `/genre`, `/search`, `/detail`, `/episode`, `/server`, `/batch`
+- **Donghua (Donghive)** — `/api/stream/donghua/*`
+  - `GET /api/stream/donghua/home` — Daftar donghua ongoing & completed terbaru
+  - `GET /api/stream/donghua/ongoing?page=1` — Daftar donghua sedang tayang + pagination
+  - `GET /api/stream/donghua/completed?page=1` — Daftar donghua tamat + skor + pagination
+  - `GET /api/stream/donghua/schedule` — Jadwal rilis mingguan donghua
+  - `GET /api/stream/donghua/search?q=...` — Pencarian judul donghua
+  - `GET /api/stream/donghua/detail?id=...` — Detail serial donghua, sinopsis, genre, & daftar episode
+  - `GET /api/stream/donghua/episode?id=...` — Default embed iframe, daftar mirror `serverId`, & link download
+  - `GET | POST /api/stream/donghua/server?id=...` — Resolve token `serverId` menjadi URL iframe pemutar video
+
+### 2026-12-16 — Unified Stream Tab (Anime & Donghua / Donghive)
+
+- Mengubah kategori **Anime** pada portal UI menjadi **Stream** dengan sub-filter **Semua Stream**, **Anime (Otakudesu)**, dan **Donghua (Donghive)**.
+- Menambahkan mesin scraper & parser Donghive (`functions/api/stream/donghua/_donghive.js`) beserta 8 endpoint `/api/stream/donghua/*` dengan skema JSON konsisten.
+- Menambahkan grup route `/api/stream/anime/*` dan mempertahankan alias `/api/anime/*` agar integrasi lama tetap berjalan normal.
+- Menambahkan unit test `tests/stream.test.mjs` untuk memverifikasi routing dan parser Anime & Donghua.
+
+## Changelog — 2026-12-15 Developer & Media Utilities
 - Menambahkan JSON Formatter/Minifier/Validator/Analyzer.
 - Menambahkan JWT Decoder (decode-only, tanpa verifikasi signature).
 - Menambahkan URL Parser dengan HTTP/HTTPS allowlist.
