@@ -28,6 +28,7 @@ import * as donghuaSearch from './stream/donghua/search.js';
 import * as donghuaDetail from './stream/donghua/detail.js';
 import * as donghuaEpisode from './stream/donghua/episode.js';
 import * as donghuaServer from './stream/donghua/server.js';
+import * as donghuaImage from './stream/donghua/image.js';
 import * as jsonTool from './dev/json.js';
 import * as jwtTool from './dev/jwt.js';
 import * as urlTool from './dev/url.js';
@@ -57,7 +58,8 @@ const donghuaRoutes = {
   search: donghuaSearch,
   detail: donghuaDetail,
   episode: donghuaEpisode,
-  server: donghuaServer
+  server: donghuaServer,
+  image: donghuaImage
 };
 
 export const API_ROUTES = {
