@@ -1,3 +1,0 @@
-import {jsonResponse,errorResponse,optionsResponse,getParams} from '../_utils.js';
-export const onRequestOptions=()=>optionsResponse();
-export const onRequestGet=async({request})=>{const p=await getParams(request),text=String(p.text||p.url||''),size=Math.min(1000,Math.max(100,Number(p.size)||300));if(!text.trim())return errorResponse('Parameter text wajib diisi');if(text.length>2000)return errorResponse('Teks maksimal 2000 karakter',413);return jsonResponse({status:true,result:{text,size,format:'png',image_url:`https://api.qrserver.com/v1/create-qr-code/?size=${size}x${size}&data=${encodeURIComponent(text)}`},note:'Gambar QR disediakan oleh layanan QR eksternal.'})};
