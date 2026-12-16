@@ -140,14 +140,15 @@ const mainParser = {
     return '';
   },
 
-  Src(el) {
-    return normalizeStreamUrl(
-      el?.getAttribute('data-lazy-src') ||
-        el?.getAttribute('data-src') ||
-        el?.getAttribute('src') ||
-        ''
-    );
-  },
+Src(el) {
+  const raw = ['data-lazy-src', 'data-src', 'data-original', 'src']
+    .map((a) => el?.getAttribute(a))
+    .find((v) => v && !v.startsWith('data:'))
+    || el?.getAttribute('srcset')?.trim().split(/\s+/)[0]
+    || '';
+  const url = normalizeStreamUrl(raw);
+  return url.startsWith('/') ? new URL(url, DONGHIVE_CONFIG.baseUrl).toString() : url;
+},
 
   Num(el, regexp) {
     const text = el?.text;
