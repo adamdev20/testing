@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { API_ROUTE_PATHS } from '../functions/api/index.js';
-import * as home from '../functions/api/anime/home.js';
-import * as search from '../functions/api/anime/search.js';
-import * as detail from '../functions/api/anime/detail.js';
-import * as episode from '../functions/api/anime/episode.js';
-import * as server from '../functions/api/anime/server.js';
-import * as batch from '../functions/api/anime/batch.js';
-import * as genre from '../functions/api/anime/genre.js';
+import * as home from '../functions/api/stream/anime/home.js';
+import * as search from '../functions/api/stream/anime/search.js';
+import * as detail from '../functions/api/stream/anime/detail.js';
+import * as episode from '../functions/api/stream/anime/episode.js';
+import * as server from '../functions/api/stream/anime/server.js';
+import * as batch from '../functions/api/stream/anime/batch.js';
+import * as genre from '../functions/api/stream/anime/genre.js';
 
 const realFetch = globalThis.fetch;
 

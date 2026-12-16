@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { CATEGORIES, ENDPOINTS, STREAM_SUBSOURCES } from '../data/endpoints.js';
+import { CATEGORIES, ENDPOINTS } from '../data/endpoints.js';
 import EndpointCard from '../components/EndpointCard.jsx';
 import { SITE_CONFIG } from '../config/site.js';
 import { copyText } from '../utils/clipboard.js';
@@ -14,15 +14,11 @@ import {
 
 export default function EndpointsPage({
   initialCat = 'Tools',
-  initialSource = 'all',
   navNonce = 0,
   onToast
 }) {
   const [activeCat, setActiveCat] = useState(() =>
     CATEGORIES.some((c) => c.id === initialCat) ? initialCat : 'Tools'
-  );
-  const [streamSource, setStreamSource] = useState(() =>
-    STREAM_SUBSOURCES.some((s) => s.id === initialSource) ? initialSource : 'all'
   );
   const [query, setQuery] = useState('');
   const [openCats, setOpenCats] = useState(() => (
@@ -53,10 +49,7 @@ export default function EndpointsPage({
       setOpenEps(new Set());
       if (initialCat === 'All') setOpenCats(new Set());
     }
-    if (initialSource && STREAM_SUBSOURCES.some((s) => s.id === initialSource)) {
-      setStreamSource(initialSource);
-    }
-  }, [initialCat, initialSource, navNonce]);
+  }, [initialCat, navNonce]);
 
   // New search term -> reset any per-search collapsed groups.
   useEffect(() => {
@@ -95,20 +88,15 @@ export default function EndpointsPage({
   const filtered = useMemo(() => {
     return ENDPOINTS.filter((ep) => {
       const matchCat = activeCat === 'All' || ep.category === activeCat;
-      const matchSubSource =
-        ep.category !== 'Stream' ||
-        streamSource === 'all' ||
-        ep.subSource === streamSource;
       const matchQ =
         !q ||
         ep.name.toLowerCase().includes(q) ||
         ep.path.toLowerCase().includes(q) ||
         ep.description.toLowerCase().includes(q) ||
-        ep.category.toLowerCase().includes(q) ||
-        (ep.subSource && ep.subSource.toLowerCase().includes(q));
-      return matchCat && matchSubSource && matchQ;
+        ep.category.toLowerCase().includes(q);
+      return matchCat && matchQ;
     });
-  }, [activeCat, streamSource, q]);
+  }, [activeCat, q]);
 
   const selectCategory = (catId) => {
     setActiveCat(catId);
@@ -117,23 +105,8 @@ export default function EndpointsPage({
     if (catId === 'All') setOpenCats(new Set());
     const url = new URL(window.location.href);
     url.searchParams.set('cat', catId);
-    if (catId === 'Stream' && streamSource !== 'all') {
-      url.searchParams.set('source', streamSource);
-    } else {
-      url.searchParams.delete('source');
-    }
+    url.searchParams.delete('source');
     window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
-  };
-
-  const selectStreamSource = (sourceId) => {
-    setStreamSource(sourceId);
-    setOpenEps(new Set());
-    const url = new URL(window.location.href);
-    if (activeCat === 'Stream') {
-      if (sourceId === 'all') url.searchParams.delete('source');
-      else url.searchParams.set('source', sourceId);
-      window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
-    }
   };
 
   const toggleCat = (catId) => {
@@ -177,33 +150,7 @@ export default function EndpointsPage({
     searchRef.current?.focus();
   };
 
-  const renderStreamSubTabs = () => (
-    <div className="stream-subtabs" role="group" aria-label="Filter sumber Stream">
-      {STREAM_SUBSOURCES.map((sub) => {
-        const count =
-          sub.id === 'all'
-            ? ENDPOINTS.filter((e) => e.category === 'Stream').length
-            : ENDPOINTS.filter((e) => e.category === 'Stream' && e.subSource === sub.id).length;
-        const isActive = streamSource === sub.id;
-        return (
-          <button
-            key={sub.id}
-            type="button"
-            className={`stream-subpill ${isActive ? 'active' : ''}`}
-            onClick={() => selectStreamSource(sub.id)}
-            aria-pressed={isActive}
-          >
-            <span className="stream-subpill-title">{sub.name}</span>
-            <span className="stream-subpill-provider">{sub.provider}</span>
-            <span className="cat-count">{count}</span>
-          </button>
-        );
-      })}
-    </div>
-  );
-
   const activeCatObj = CATEGORIES.find((c) => c.id === activeCat);
-  const activeSubObj = STREAM_SUBSOURCES.find((s) => s.id === streamSource);
   const catsToShow = CATEGORIES.filter((c) => {
     if (c.id === 'All') return false;
     if (!q) return true;
@@ -291,21 +238,17 @@ export default function EndpointsPage({
             );
           })}
         </div>
-
-        {activeCat === 'Stream' && renderStreamSubTabs()}
       </section>
 
       <section className="catalog-results" aria-label="Daftar endpoint">
         <div className="catalog-results-meta" aria-live="polite">
-          <span key={`${activeCat}-${streamSource}-${q}-${filtered.length}`} className="results-pop">
+          <span key={`${activeCat}-${q}-${filtered.length}`} className="results-pop">
             <strong>{filtered.length}</strong> endpoint{' '}
             {q
               ? 'ditemukan'
               : activeCat === 'All'
                 ? 'tersedia'
-                : activeCat === 'Stream' && streamSource !== 'all'
-                  ? `di Stream · ${activeSubObj?.name} (${activeSubObj?.provider})`
-                  : `di ${activeCatObj?.name || activeCat}`}
+                : `di ${activeCatObj?.name || activeCat}`}
           </span>
         </div>
         {activeCat !== 'All' ? (
@@ -371,11 +314,7 @@ export default function EndpointsPage({
                     </span>
                     <span>
                       <span className="cat-title">{cat.name}</span>
-                      <span className="cat-sub">
-                        {cat.id === 'Stream'
-                          ? `${eps.length} endpoint (Anime & Donghua)`
-                          : `${eps.length} endpoint tersedia`}
-                      </span>
+                      <span className="cat-sub">{eps.length} endpoint tersedia</span>
                     </span>
                   </span>
                   <span className="cat-head-right">
@@ -388,11 +327,6 @@ export default function EndpointsPage({
 
                 {isOpen && (
                   <div className="cat-group-body">
-                    {cat.id === 'Stream' && (
-                      <div style={{ paddingTop: '12px' }}>
-                        {renderStreamSubTabs()}
-                      </div>
-                    )}
                     {eps.length > 0 ? (
                       eps.map((ep) => (
                         <EndpointCard

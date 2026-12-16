@@ -261,11 +261,6 @@ export default function EndpointCard({ ep, isOpen, onToggle, onToast }) {
         <span className="ep-summary-main">
           <span className="ep-method-row">
             <span className="method-badge">{ep.method}</span>
-            {ep.subSource && (
-              <span className={`subsource-badge subsource-${ep.subSource}`}>
-                {ep.subSource === 'donghua' ? 'DONGHUA · DONGHIVE' : 'ANIME · OTAKUDESU'}
-              </span>
-            )}
             <strong className="ep-title">{ep.name}</strong>
           </span>
           <code className="ep-path">{ep.path}</code>

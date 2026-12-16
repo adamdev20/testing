@@ -10,16 +10,10 @@ function parseLocation() {
   const params = new URLSearchParams(window.location.search);
   const rawCat = params.has('cat') ? (params.get('cat') || 'Tools') : 'Tools';
   const isLegacyAnime = rawCat.toLowerCase() === 'anime';
-  const rawSource = (params.get('source') || '').toLowerCase();
 
   return {
     route: pathname === '/endpoints' ? '/endpoints' : '/',
-    cat: isLegacyAnime ? 'Stream' : rawCat,
-    source: isLegacyAnime
-      ? 'anime'
-      : ['all', 'anime', 'donghua'].includes(rawSource)
-        ? rawSource
-        : 'all'
+    cat: isLegacyAnime ? 'Stream' : rawCat
   };
 }
 
@@ -125,7 +119,6 @@ export default function App() {
       {isEndpoints ? (
         <EndpointsPage
           initialCat={loc.cat}
-          initialSource={loc.source}
           navNonce={navNonce}
           onToast={showToast}
         />
